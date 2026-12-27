@@ -50,13 +50,16 @@ Every attempt checkpoints (`flush` + `fsync`) to `results.jsonl`, guards `--out`
 | Exp 8 | 12 tasks | `4b+8b-critic` / `4b+14b-critic \| hybrid-6` | 2/12 each | 41.9% / 44.7% | ~81m each |
 | Exp 11 | All 20 tasks | `4b+8b-critic \| hybrid-4` | 3/20 (15.0%) | 35.2% | 88.3m |
 | Exp 15 | All 20 tasks | `gemma4:12b \| hybrid-4` *(`think=False`, 15 attempted in 80m)* | 7/15 (35.0% suite) | 54.4% | 79.5m |
-| **Exp 19 (20-Task Champion)** | **All 20 tasks** | **`gpt-oss:20b \| hybrid-4`** *(15.5 tok/s, reached all 20/20!)* | **9/20 (45.0%)** | **55.1%** | **74.2m** |
+| Exp 19 | All 20 tasks | `gpt-oss:20b \| hybrid-4` *(`num_predict=4096`, 15.5 tok/s, 10 truncs)* | 9/20 (45.0%) | 55.1% | 74.2m |
+| **Exp 21 (20-Task Champion)** | **All 20 tasks** | **`gpt-oss:20b \| hybrid-4`** *(`num_predict=8192`, 13.6 tok/s, 1 trunc)* | **12/20 (60.0%)** | **73.7%** | **119.2m** |
 
-![Exp 19 Full 20-Task GPT-OSS-20B — Solve Rate vs. Wall-Clock Time](examples/exp19_full20_gptoss_chart_time.svg)
+![Exp 21 Full 20-Task GPT-OSS-20B (8k Predict) — Solve Rate vs. Wall-Clock Time](examples/exp21_full20_gptoss_8k_chart_time.svg)
+
+![Exp 19 Full 20-Task GPT-OSS-20B (4k Predict) — Solve Rate vs. Wall-Clock Time](examples/exp19_full20_gptoss_chart_time.svg)
 
 ### Key Empirical Findings
 1. **Unbounded `<think>` mode destroys throughput — even on strong 12B models:** `gemma4:12b` with default thinking ON solved **0/2 in 20.0m**, while the exact same model with `--no-think` (`hybrid-6`) swept **6/6 (100.0%) in 21.4m** (5/6 on Try #1, `csv_lite` on Try #2, 0 dups)!
-2. **Two 100% 6-task champions + a 9/20 full-suite champion on 24 GB Apple Silicon:** `gpt-oss:20b` (13 GB MoE, 15.5 tok/s — 3× faster than dense `gemma4:12b` at 4.7 tok/s) hit **5/6 in 13.1m 1-shot**, **6/6 in 31.7m `hybrid-6`**, and **9/20 (45.0%) across the full 20-task suite** (Exp 19) — including solving its first `hard` task (**`myers_diff_patch`**) on Try #1 and hitting 3/4 on `min_cost_flow_assign` and 3/5 on `regex_engine` (with 10/23 attempts still truncated by thinking-token overflow at `num_predict=4096`).
+2. **Un-starving thinking budgets unlocks 60% full-suite & two `hard` Try-#1 solves on 24 GB Apple Silicon:** `gpt-oss:20b` (13 GB MoE, 13.6–15.5 tok/s — ~3× faster than dense `gemma4:12b`) hit **5/6 in 13.1m 1-shot**, **6/6 in 31.7m `hybrid-6`**, and **9/20 (45.0%)** at `num_predict=4096` (Exp 19, where 10/23 attempts truncated). Simply doubling the token budget to `num_predict=8192` (`num_ctx=12288`, Exp 21) cut truncations from **10 → 1**, jumping full-suite solves from **9/20 → 12/20 (60.0%)** and Avg Best Tests from **55.1% → 73.7%** — solving **two `hard` tasks on Try #1** (`myers_diff_patch` and `min_cost_flow_assign`) with **0 duplicates and 0 timeouts**.
 3. **For tiny 4B drafters, a fast 8B critic beats 12B, 14B, AND 20B critics:** Across our 4-way critic ablation with `qwen3:4b-instruct`, `qwen3:8b` (`84.7%` Best%, 0 timeouts) beat `gemma4:12b` (`70.8%`, 3 timeouts), `gpt-oss:20b` (`59.7%`, 4 timeouts), and `qwen2.5-coder:14b` (`48.6%`, 7 dups) — model-swap latency and slow critic reasoning hurt on 24 GB unified memory.
 4. **Best-draft anchoring + light `repeat_penalty` (`1.03`) is essential:** Removing blind Round-4 code discards jumped `4b+8b-critic` from **65.3% → 84.7% Avg Best Tests** with **0 duplicates**, while `rp=1.0` tripled duplicate retries (`4 → 12`).
 5. **Thinking-token waste is universal across local reasoning models:** Live `think-trim` analysis across 4 models (`Qwen3-4B`, `Qwen3-8B`, `Gemma4-12B`, `GPT-OSS-20B`) found **52.6% wasted thinking tokens overall** (up to **86.6% waste** on a single `gpt-oss:20b` prompt and **75.7% waste + truncation** on `Qwen3-4B`).
@@ -104,4 +107,5 @@ python3 run.py report --out runs/my_run
 - **[think-trim](https://github.com/ro-rbl/think-trim)** — Quantify wasted `<think>` tokens across local reasoning models and compute tighter `num_predict` cutoffs.
 - **[mcp-diet](https://github.com/ro-rbl/mcp-diet)** — Audit MCP server token-tax receipts, bloat/overlap flags, and context savings 100% locally.
 - **[cite-or-die](https://github.com/ro-rbl/cite-or-die)** — Local private PDF & records researcher enforcing deterministic verbatim quote verification.
+- **[diff-cite](https://github.com/ro-rbl/diff-cite)** — Local PR/git-diff code reviewer combining static checks with deterministic hunk-line quote verification.
 - **License:** [MIT](LICENSE)
